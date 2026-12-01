@@ -1,0 +1,5 @@
+#!/bin/sh
+# Report a long job's progress to the Status panel. See progress.py for usage.
+PY=/opt/homebrew/bin/python3.11
+[ -x "$PY" ] || PY=python3
+exec "$PY" "$(dirname "$0")/progress.py" "$@"

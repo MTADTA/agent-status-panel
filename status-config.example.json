@@ -1,0 +1,8 @@
+{
+  "pinned_drives": ["Archive"],
+  "projects": {
+    "~/code/my-project": "My project"
+  },
+  "data_dir": "~/.local/share/agent-status-panel",
+  "longjob_module": null
+}

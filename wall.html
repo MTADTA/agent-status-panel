@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent wall</title>
+<style>
+  :root {
+    --bg: #07090b; --pane: #0c1014; --edge: #1a2129; --dim: #5b6772; --text: #c9d4dd;
+    --cmd: #7ee0a1; --say: #e6edf3; --out: #6f7d89; --err: #ff8a7a; --done: #8ab4ff; --accent: #ffc56b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+    font: 13px/1.45 "SF Mono", ui-monospace, Menlo, monospace; }
+  html.kiosk, html.kiosk body { cursor: none; }
+  #status { margin-left: auto; color: var(--dim); text-decoration: none; font: 500 12px/1 -apple-system, sans-serif; padding: 5px 10px; border: 1px solid var(--edge); border-radius: 7px; }
+  #status:hover { color: var(--text); }
+  html.kiosk #status { display: none; }
+  header { display: flex; align-items: baseline; gap: 18px; padding: 18px 26px 10px; }
+  #clock { font: 600 30px/1 -apple-system, "SF Pro Display", sans-serif; letter-spacing: .5px; color: #fff; }
+  #summary { color: var(--dim); font-size: 13px; }
+  #summary b { color: var(--accent); font-weight: 600; }
+  main { display: grid; gap: 12px; padding: 6px 26px 26px; height: calc(100% - 64px);
+    grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  .pane { background: var(--pane); border: 1px solid var(--edge); border-radius: 10px; display: flex; flex-direction: column;
+    min-height: 0; overflow: hidden; transition: border-color .6s, box-shadow .6s; }
+  .pane.working { border-color: #24402f; box-shadow: 0 0 0 1px #16281d, 0 0 28px -12px #3ddc84; }
+  .pane.quiet, .pane.done { opacity: .62; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--edge);
+    font: 600 12.5px -apple-system, "SF Pro Text", sans-serif; color: #fff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+  .working .dot { background: #3ddc84; animation: pulse 1.4s ease-in-out infinite; }
+  .done .dot { background: var(--done); }
+  .meta { margin-left: auto; color: var(--dim); font-weight: 500; white-space: nowrap; }
+  .log { flex: 1; overflow: hidden; padding: 8px 12px 10px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .ln { white-space: pre-wrap; word-break: break-word; margin: 1px 0; }
+  .ln.cmd { color: var(--cmd); } .ln.cmd::before { content: "$ "; color: var(--dim); }
+  .ln.say { color: var(--say); font-family: -apple-system, "SF Pro Text", sans-serif; font-size: 13.5px; margin: 5px 0; }
+  .ln.out { color: var(--out); padding-left: 14px; }
+  .ln.err { color: var(--err); padding-left: 14px; }
+  .ln.done { color: var(--done); } .ln.done::before { content: "✓ "; }
+  .cursor { display: inline-block; width: 7px; height: 14px; background: var(--cmd); vertical-align: -2px; margin-left: 2px;
+    animation: blink 1s steps(1) infinite; }
+  .empty { grid-column: 1 / -1; display: grid; place-items: center; color: var(--dim);
+    font: 300 22px -apple-system, "SF Pro Display", sans-serif; }
+  @keyframes pulse { 50% { opacity: .35; transform: scale(.8); } }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<header><div id="clock"></div><div id="summary"></div><a id="status" href="/status">Status</a></header>
+<main id="grid"></main>
+<script>
+if (new URLSearchParams(location.search).has("kiosk")) document.documentElement.classList.add("kiosk");
+const grid = document.getElementById("grid");
+const panes = new Map();      // agent id -> {el, log, seen}
+const queue = [];             // lines waiting to be typed
+let typing = false;
+
+const short = m => (m || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2");
+const ago = s => s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`;
+
+function tick() {
+  document.getElementById("clock").textContent =
+    new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function pane(a) {
+  let p = panes.get(a.id);
+  if (!p) {
+    const el = document.createElement("section");
+    el.className = "pane";
+    el.innerHTML = `<div class="bar"><span class="dot"></span><span class="name"></span><span class="meta"></span></div><div class="log"></div>`;
+    p = { el, log: el.querySelector(".log"), seen: 0, first: true };
+    panes.set(a.id, p);
+  }
+  p.el.className = `pane ${a.status}`;
+  p.el.querySelector(".name").textContent = a.project;
+  p.el.querySelector(".meta").textContent =
+    `${a.provider} · ${short(a.model) || "?"} · ${a.status === "working" ? "live" : ago(a.idle_s) + " ago"}`;
+  return p;
+}
+
+function addLine(p, l, instant) {
+  const div = document.createElement("div");
+  div.className = `ln ${l.k}`;
+  p.log.appendChild(div);
+  while (p.log.children.length > 80) p.log.firstChild.remove();
+  if (instant || l.k === "out") { div.textContent = l.x; return; }
+  queue.push({ div, text: l.x, speed: l.k === "say" ? 4 : 2 });
+  if (!typing) typeNext();
+}
+
+function typeNext() {
+  const job = queue.shift();
+  if (!job) { typing = false; return; }
+  typing = true;
+  const cur = document.createElement("span");
+  cur.className = "cursor";
+  let i = 0;
+  const step = () => {
+    i = Math.min(job.text.length, i + job.speed + Math.floor(queue.length / 3));
+    job.div.textContent = job.text.slice(0, i);
+    job.div.appendChild(cur);
+    if (i < job.text.length) setTimeout(step, 16);
+    else { cur.remove(); setTimeout(typeNext, 90); }
+  };
+  step();
+}
+
+async function refresh() {
+  let data;
+  try { data = await (await fetch("/feed", { cache: "no-store" })).json(); }
+  catch { return; }
+  const agents = data.agents;
+  const working = agents.filter(a => a.status === "working").length;
+  document.getElementById("summary").innerHTML = agents.length
+    ? `<b>${working}</b> working · ${agents.length} agent${agents.length === 1 ? "" : "s"} in the last 45 min`
+    : "";
+  grid.style.setProperty("--cols", agents.length <= 1 ? 1 : agents.length <= 4 ? 2 : 3);
+
+  const ids = new Set(agents.map(a => a.id));
+  for (const [id, p] of panes) if (!ids.has(id)) { p.el.remove(); panes.delete(id); }
+
+  if (!agents.length) {
+    grid.innerHTML = `<div class="empty">All quiet. No agents active in the last 45 minutes.</div>`;
+    return;
+  }
+  grid.querySelector(".empty")?.remove();
+
+  agents.forEach(a => {
+    const p = pane(a);
+    grid.appendChild(p.el); // keeps order: most recent first
+    const key = l => `${l.t}|${l.k}|${l.x.length}`;
+    const lastKey = p.lastKey;
+    let start = 0;
+    if (lastKey) {
+      const idx = a.lines.findIndex(l => key(l) === lastKey);
+      start = idx >= 0 ? idx + 1 : 0;
+    }
+    a.lines.slice(start).forEach(l => addLine(p, l, p.first));
+    if (a.lines.length) p.lastKey = key(a.lines[a.lines.length - 1]);
+    p.first = false;
+  });
+}
+
+addEventListener("keydown", e => { if (e.key === "Escape") fetch("/quit"); });
+tick(); setInterval(tick, 1000);
+refresh(); setInterval(refresh, 1500);
+</script>
+</body>
+</html>

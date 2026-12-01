@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+status-config.json
+.DS_Store

@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Status</title>
+<style>
+  /* Colours follow T3's Apple Dark / Apple Light themes so the panel reads as part of the app. */
+  :root {
+    color-scheme: dark;
+    --bg: #1e1e1e; --surface: #232325; --raised: #2a2a2c; --border: #38383a;
+    --text: #f2f2f7; --muted: #98989d; --faint: #6e6e73;
+    --accent: #0a84ff; --accent-track: rgba(10,132,255,.2);
+    --quiet: #8e8e93; --quiet-track: rgba(142,142,147,.2);
+    --good: #30d158; --warn: #ff9f0a; --crit: #ff453a; --warn-fill: #ff9f0a; --crit-fill: #ff453a;
+    --warn-track: rgba(255,159,10,.22); --crit-track: rgba(255,69,58,.24);
+    --warn-wash: rgba(255,159,10,.1); --crit-wash: rgba(255,69,58,.11);
+    --shadow: 0 6px 24px rgba(0,0,0,.45);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:where(:not([data-theme="dark"])) {
+      color-scheme: light;
+      --bg: #ffffff; --surface: #f5f5f7; --raised: #ffffff; --border: #e0e0e3;
+      --text: #1d1d1f; --muted: #6e6e73; --faint: #8e8e93;
+      --accent: #007aff; --accent-track: rgba(0,122,255,.16);
+      --quiet: #8e8e93; --quiet-track: rgba(142,142,147,.22);
+      --good: #248a3d; --warn: #c93400; --crit: #d70015; --warn-fill: #ff9500; --crit-fill: #ff3b30;
+      --warn-track: rgba(255,149,0,.24); --crit-track: rgba(255,59,48,.2);
+      --warn-wash: #fff6e5; --crit-wash: #fff0ef;
+      --shadow: 0 6px 24px rgba(0,0,0,.14);
+    }
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #ffffff; --surface: #f5f5f7; --raised: #ffffff; --border: #e0e0e3;
+    --text: #1d1d1f; --muted: #6e6e73; --faint: #8e8e93;
+    --accent: #007aff; --accent-track: rgba(0,122,255,.16);
+    --quiet: #8e8e93; --quiet-track: rgba(142,142,147,.22);
+    --good: #248a3d; --warn: #c93400; --crit: #d70015; --warn-fill: #ff9500; --crit-fill: #ff3b30;
+    --warn-track: rgba(255,149,0,.24); --crit-track: rgba(255,59,48,.2);
+    --warn-wash: #fff6e5; --crit-wash: #fff0ef;
+    --shadow: 0 6px 24px rgba(0,0,0,.14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 13px/1.45 system-ui, -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 14px 16px 28px; }
+
+  /* top bar */
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .tabs { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+  .tabs a { padding: 3px 11px; border-radius: 6px; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 12px; }
+  .tabs a[aria-current] { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+  .tabs a:hover { color: var(--text); }
+  .tabs a:focus-visible, .more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .live { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+  .live.off i { background: var(--quiet); }
+  .demo { padding: 1px 8px; border-radius: 999px; border: 1px dashed var(--border); color: var(--muted); font-size: 11px; }
+
+  /* headline */
+  .head { display: flex; gap: 11px; align-items: flex-start; padding: 2px 2px 16px; }
+  .head .ico { flex: none; width: 22px; height: 22px; margin-top: 1px; }
+  .head h1 { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
+  .head p { margin: 3px 0 0; color: var(--muted); }
+  .head.calm .ico { color: var(--good); } .head.busy .ico { color: var(--accent); }
+  .head.attention .ico { color: var(--warn); } .head.critical .ico { color: var(--crit); }
+
+  /* layout */
+  .cols { display: grid; gap: 22px; }
+  @media (min-width: 900px) { .cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 28px; align-items: start; } }
+  section { margin: 0 0 20px; }
+  section:last-child { margin-bottom: 0; }
+  h2 { display: flex; align-items: baseline; gap: 7px; margin: 0 0 8px; padding: 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  h2 .n { font-weight: 500; color: var(--faint); }
+  h3 { margin: 12px 2px 6px; font-size: 11px; font-weight: 600; color: var(--faint); }
+  .empty { padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); }
+  .stack { display: grid; gap: 8px; }
+
+  svg.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* job cards */
+  .job { padding: 11px 12px 11px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+  .job-top { display: flex; gap: 9px; align-items: flex-start; }
+  .job-top > .ico { margin-top: 1.5px; color: var(--muted); }
+  .job-name { min-width: 0; flex: 1; }
+  .job-name .t { font-weight: 600; overflow-wrap: anywhere; }
+  .job-name .o { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pct { flex: none; font-size: 17px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; }
+  .pct small { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 1px; }
+  .bar { position: relative; height: 6px; margin: 9px 0 7px; border-radius: 3px; background: var(--accent-track); overflow: hidden; }
+  .bar > i { position: absolute; inset: 0 auto 0 0; min-width: 6px; border-radius: 3px; background: var(--accent); transition: width .8s cubic-bezier(.3,.7,.3,1); }
+  .bar.still { background: var(--quiet-track); } .bar.still > i { background: var(--quiet); }
+  .bar.unknown > i { width: 32%; min-width: 0; opacity: .85; animation: slide 2.2s cubic-bezier(.45,.05,.55,.95) infinite; }
+  @keyframes slide { 0% { transform: translateX(-105%); } 100% { transform: translateX(330%); } }
+  .job-meta { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; }
+  .job-meta .l { min-width: 0; }
+  .job-meta .r { flex: none; color: var(--muted); }
+  .job-sub { margin-top: 2px; color: var(--muted); font-size: 12px; }
+  .soft { color: var(--muted); }
+  .kids { margin: 9px 0 0; padding: 8px 0 0 25px; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+  .kid .t { font-size: 12px; font-weight: 500; display: flex; justify-content: space-between; gap: 8px; }
+  .kid .bar { margin: 5px 0 4px; height: 4px; }
+
+  /* waiting rows */
+  .wait { display: flex; gap: 9px; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+  .wait > .ico { margin-top: 1.5px; }
+  .wait.you { background: var(--warn-wash); border-color: var(--warn-track); }
+  .wait.you > .ico, .wait.hold > .ico { color: var(--warn); }
+  .wait.lost > .ico { color: var(--crit); }
+  .wait.line > .ico { color: var(--muted); }
+  .wait .body { min-width: 0; flex: 1; }
+  .wait .t { font-weight: 600; overflow-wrap: anywhere; }
+  .wait .why { color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .wait .by { margin-left: 4px; color: var(--muted); font-weight: 400; font-size: 12px; }
+  .wait .bar { margin: 8px 0 2px; }
+  .tag { flex: none; align-self: flex-start; margin-top: 1px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+  .wait.you .tag { border-color: var(--warn-track); }
+
+  /* agents */
+  .agents { border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+  .agent { display: flex; align-items: baseline; gap: 9px; padding: 7px 12px; }
+  .agent + .agent { border-top: 1px solid var(--border); }
+  .agent .dot { flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: breathe 2.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .35; } }
+  .agent .t { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent .p { flex: none; max-width: 38%; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent .d { flex: none; color: var(--muted); font-size: 12px; min-width: 44px; text-align: right; }
+  .more { padding: 7px 12px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); }
+
+  /* ended */
+  .done { display: flex; gap: 9px; align-items: baseline; padding: 4px 2px; color: var(--muted); }
+  .done > .ico { align-self: center; }
+  .done.ok > .ico { color: var(--good); } .done.bad > .ico { color: var(--crit); }
+  .done .t { min-width: 0; flex: 1; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .done .r { flex: none; font-size: 12px; text-align: right; }
+
+  /* tiles */
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 330px) { .tiles { grid-template-columns: 1fr; } }
+  .tile { display: flex; flex-direction: column; min-height: 118px; padding: 10px 12px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+  .tile-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; }
+  .tile-h .lab { color: var(--muted); font-size: 12px; font-weight: 500; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .chip svg { width: 13px; height: 13px; }
+  .chip.warn svg { color: var(--warn); } .chip.crit svg { color: var(--crit); } .chip.ok svg { color: var(--good); }
+  .val { margin-top: 2px; font-size: 24px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+  .val small { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 2px; }
+  .tile-f { margin-top: auto; padding-top: 6px; color: var(--muted); font-size: 12px; }
+  .spark { display: block; width: 100%; height: 26px; margin-top: 6px; overflow: visible; cursor: crosshair; }
+  .spark path.a { fill: var(--quiet); opacity: .1; stroke: none; }
+  .spark path.l { fill: none; stroke: var(--quiet); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+  .cores { display: flex; gap: 2px; align-items: flex-end; height: 16px; margin-top: 7px; }
+  .cores i { flex: 1; min-height: 2px; border-radius: 1.5px; background: var(--quiet); opacity: .75; transition: height .6s ease; }
+  .cores i.hot { background: var(--accent); opacity: 1; }
+  .meter { position: relative; height: 6px; border-radius: 3px; background: var(--quiet-track); overflow: hidden; }
+  .meter > i { position: absolute; inset: 0 auto 0 0; min-width: 3px; border-radius: 3px; background: var(--quiet); transition: width .8s ease; }
+  .meter.warn { background: var(--warn-track); } .meter.warn > i { background: var(--warn-fill); }
+  .meter.crit { background: var(--crit-track); } .meter.crit > i { background: var(--crit-fill); }
+  .meter.off { background: none; border: 1px dashed var(--border); }
+  .tile .meter { margin-top: 12px; }
+
+  /* heaviest */
+  .heavy { border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+  .hrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 12px; }
+  .hrow + .hrow { border-top: 1px solid var(--border); }
+  .hrow .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hrow .t small { font-weight: 500; color: var(--muted); font-size: 12px; }
+  .hrow .c { text-align: right; font-weight: 600; white-space: nowrap; }
+  .hrow .o, .hrow .m { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hrow .m { text-align: right; }
+  .hrow .meter { grid-column: 1 / -1; height: 4px; margin-top: 4px; }
+  .hrow .meter > i { background: var(--accent); } .hrow .meter { background: var(--accent-track); }
+  .hline { margin-top: 8px; padding: 0 2px; color: var(--muted); font-size: 12px; }
+
+  /* storage */
+  .vols { border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+  .vol { padding: 9px 12px 11px; }
+  .vol + .vol { border-top: 1px solid var(--border); }
+  .vol-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+  .vol-h > .ico { align-self: center; color: var(--muted); }
+  .vol-h .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vol-h .kind { color: var(--faint); font-size: 12px; flex: none; }
+  .vol-h .free { margin-left: auto; flex: none; color: var(--muted); font-size: 12px; text-align: right; }
+  .vol-h .free b { color: var(--text); font-weight: 600; font-size: 13px; }
+  .vol .chip { margin-left: 2px; }
+  .vol.off .name { color: var(--muted); }
+
+  .foot { margin-top: 22px; padding: 0 2px; color: var(--faint); font-size: 11px; }
+  .lost { margin: 0 0 14px; padding: 9px 12px; border-radius: 10px; background: var(--warn-wash); border: 1px solid var(--warn-track); display: flex; gap: 9px; }
+  .lost .ico { color: var(--warn); margin-top: 1.5px; }
+  .lost code { font: 12px ui-monospace, "SF Mono", Menlo, monospace; }
+  .stale { opacity: .55; transition: opacity .4s; }
+
+  #tip { position: fixed; z-index: 10; max-width: 250px; padding: 6px 9px; border-radius: 7px; background: var(--raised); border: 1px solid var(--border); box-shadow: var(--shadow); color: var(--text); font-size: 12px; line-height: 1.35; pointer-events: none; opacity: 0; transition: opacity .12s; }
+  #tip.on { opacity: 1; }
+  [data-tip] { cursor: default; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bar > i, .meter > i, .cores i { transition: none; }
+    .agent .dot { animation: none; }
+    .bar.unknown > i { animation: none; width: 100%; opacity: .5;
+      background: repeating-linear-gradient(115deg, var(--accent) 0 6px, transparent 6px 12px); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <nav class="tabs" aria-label="Views">
+      <a href="/status" aria-current="page">Status</a>
+      <a href="/">Agents</a>
+    </nav>
+    <span id="demo" class="demo" hidden>Demo data</span>
+    <span id="live" class="live off" aria-live="off"><i></i><span class="num">Connecting</span></span>
+  </div>
+  <main id="app" aria-busy="true"></main>
+  <div id="foot" class="foot num"></div>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+const DEMO = q.get("demo");
+const THEME = q.get("theme");
+if (THEME === "dark" || THEME === "light") document.documentElement.dataset.theme = THEME;
+const POLL_MS = 3000;
+const app = document.getElementById("app"), live = document.getElementById("live"), foot = document.getElementById("foot");
+if (DEMO) {
+  document.getElementById("demo").hidden = false;
+  for (const a of document.querySelectorAll(".tabs a")) if (a.getAttribute("href") === "/status") a.href = "/status" + location.search;
+}
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ICONS = {
+  check: '<circle cx="8" cy="8" r="6.25"/><path d="M5.3 8.2l1.9 1.9 3.5-3.9"/>',
+  pause: '<circle cx="8" cy="8" r="6.25"/><path d="M6.6 5.9v4.2M9.4 5.9v4.2"/>',
+  clock: '<circle cx="8" cy="8" r="6.25"/><path d="M8 4.7V8l2.2 1.4"/>',
+  alert: '<path d="M8 2.3l6.1 10.7H1.9z"/><path d="M8 6.5v3M8 11.4v.1"/>',
+  bell: '<path d="M4.2 11V7.5a3.8 3.8 0 017.6 0V11l1.1 1.3H3.1z"/><path d="M6.7 14a1.4 1.4 0 002.6 0"/>',
+  cross: '<circle cx="8" cy="8" r="6.25"/><path d="M6 6l4 4M10 6l-4 4"/>',
+  minus: '<circle cx="8" cy="8" r="6.25"/><path d="M5.5 8h5"/>',
+  pulse: '<path d="M1.6 8.4h2.7l1.5-4.2 2.6 8 1.9-5.4.9 1.6h3.2"/>',
+  film: '<rect x="2.1" y="3.1" width="11.8" height="9.8" rx="2.2"/><path d="M6.8 6v4l3.2-2z"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 5.5V4.2a1.6 1.6 0 00-1.6-1.6H4.1a1.6 1.6 0 00-1.6 1.6V9a1.6 1.6 0 001.6 1.6h1.4"/>',
+  job: '<rect x="2" y="3" width="12" height="10" rx="2.2"/><path d="M4.9 6.4l2 1.6-2 1.6M8.6 9.8h2.6"/>',
+  drive: '<rect x="2.1" y="4.2" width="11.8" height="7.6" rx="2.2"/><path d="M4.7 9.4h.1M7.2 9.4h4"/>',
+  disk: '<rect x="3" y="2.2" width="10" height="11.6" rx="2.2"/><path d="M5.6 11.2h4.8"/>',
+};
+const ico = (name, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name] || ICONS.minus}</svg>`;
+
+// ----- words and numbers (12-hour clock, plain durations, Finder-style sizes)
+const clock = t => new Date(t * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+function span(sec) {
+  sec = Math.max(0, sec);
+  if (sec < 60) return "under a minute";
+  if (sec < 3600) return `${Math.round(sec / 60)} min`;
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  if (h >= 24) { const d = Math.floor(h / 24); return `${d} day${d > 1 ? "s" : ""}${h % 24 ? ` ${h % 24} hr` : ""}`; }
+  return m ? `${h} hr ${m} min` : `${h} hr`;
+}
+function day(t, now) {
+  const d = new Date(t * 1000), n = new Date(now * 1000), y = new Date(now * 1000);
+  y.setDate(n.getDate() - 1);
+  if (d.toDateString() === n.toDateString()) return `today at ${clock(t)}`;
+  if (d.toDateString() === y.toDateString()) return `yesterday at ${clock(t)}`;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+function left(sec, now) {
+  if (sec == null) return "";
+  const when = `done around ${clock(now + sec)}`;
+  if (sec < 50) return `Less than a minute left`;
+  if (sec < 3570) return `About ${Math.max(1, Math.round(sec / 60))} min left · ${when}`;
+  const m5 = Math.round(sec / 300) * 5, h = Math.floor(m5 / 60), m = m5 % 60;
+  return `About ${h} hr${m ? ` ${m} min` : ""} left · ${when}`;
+}
+function bytes(n) {
+  if (n == null) return "—";
+  for (const [u, s] of [["TB", 1e12], ["GB", 1e9], ["MB", 1e6], ["KB", 1e3]]) {
+    if (n >= s) { const v = n / s; return `${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1).replace(/\.0$/, "") : v.toFixed(1)} ${u}`; }
+  }
+  return `${Math.round(n)} B`;
+}
+const gib = n => (n / 2 ** 30);
+const pctText = j => `${j.approx ? "≈" : ""}${j.pct >= 99.5 && j.pct < 100 ? "99" : Math.round(j.pct)}`;
+const toolIcon = j => j.kind === "render" ? "film" : j.kind === "copy" ? "copy" : "job";
+
+// ----- pieces
+function bar(j, cls = "") {
+  if (j.pct == null) return `<div class="bar unknown ${cls}" role="progressbar" aria-label="${esc(j.title)}: progress unknown"><i></i></div>`;
+  const p = Math.max(0, Math.min(100, j.pct));
+  return `<div class="bar ${cls}" role="progressbar" aria-label="${esc(j.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}"><i style="width:${p.toFixed(1)}%"></i></div>`;
+}
+function workCard(j, now) {
+  const known = j.pct != null;
+  const ran = j.started ? `running ${span(now - j.started)}` : "";
+  const leftText = known
+    ? (j.eta_s != null ? left(j.eta_s, now) : "Working out the time left")
+    : "Progress unknown";
+  const why = !known && j.unknown_why ? ` <span class="soft">· ${esc(j.unknown_why)}</span>` : "";
+  const guard = j.guarded ? `<span data-tip="Running under power-guard: the Mac stays awake for it, and a guarded long job pauses on battery.">power-guard on</span>` : "";
+  const sub = [j.detail, j.note, known && j.approx && j.basis ? `estimated from ${j.basis}` : "", ran].filter(Boolean).map(esc).concat(guard || []).join(" · ");
+  const kids = (j.children || []).filter(k => k.state === "running").map(k => `
+      <div class="kid" data-key="kid:${esc(k.id)}">
+        <div class="t"><span>${esc(k.title)}</span><span class="num soft">${k.pct != null ? pctText(k) + "%" : esc(k.speed || "progress unknown")}</span></div>
+        ${bar(k)}
+        <div class="job-sub num">${esc([k.pct != null && k.eta_s != null ? left(k.eta_s, now) : "", k.pct != null ? k.speed : "", k.detail].filter(Boolean).join(" · "))}</div>
+      </div>`).join("");
+  return `<article class="job" data-key="job:${esc(j.id)}">
+    <div class="job-top">${ico(toolIcon(j))}
+      <div class="job-name"><div class="t">${esc(j.title)}</div>${j.owner ? `<div class="o">${esc(j.owner)}</div>` : ""}</div>
+      ${known ? `<div class="pct num">${pctText(j)}<small>%</small></div>` : ""}
+    </div>
+    ${bar(j)}
+    <div class="job-meta num"><div class="l">${esc(leftText)}${why}</div>${j.speed ? `<div class="r">${esc(j.speed)}</div>` : ""}</div>
+    ${sub ? `<div class="job-sub num">${sub}</div>` : ""}
+    ${kids ? `<div class="kids">${kids}</div>` : ""}
+  </article>`;
+}
+const WAIT = {
+  paused: ["pause", "hold", "Paused"], queued: ["clock", "line", "Queued"], blocked: ["alert", "hold", "Blocked"],
+  quiet: ["alert", "hold", "Gone quiet"], lost: ["cross", "lost", "No result"],
+};
+function waitCard(j, now) {
+  const [icon, cls, tag] = WAIT[j.state] || WAIT.queued;
+  return `<article class="wait ${cls}" data-key="job:${esc(j.id)}">${ico(icon)}
+    <div class="body"><div class="t">${esc(j.title)}${j.owner ? ` <span class="by">${esc(j.owner)}</span>` : ""}</div>${j.note ? `<div class="why">${esc(j.note)}</div>` : ""}
+      ${j.pct != null ? bar(j, "still") + `<div class="why num">Last report: ${pctText(j)}%${j.detail ? " · " + esc(j.detail) : ""}</div>` : ""}</div>
+    <span class="tag">${tag}</span></article>`;
+}
+function askCard(a, now) {
+  const bits = [a.why, a.since ? `waiting ${span(now - a.since)}` : "", a.project].filter(Boolean).map(esc).join(" · ");
+  return `<article class="wait you" data-key="ask:${esc(a.title)}">${ico("bell")}
+    <div class="body"><div class="t">${esc(a.title)}</div><div class="why num">${bits}</div></div>
+    <span class="tag">Needs you</span></article>`;
+}
+function agentRows(list, now) {
+  const show = list.slice(0, 6);
+  return `<div class="agents">${show.map(a => `<div class="agent" data-key="agent:${esc(a.title)}"><span class="dot"></span>
+      <span class="t">${esc(a.title)}</span>${a.project ? `<span class="p">${esc(a.project)}</span>` : ""}
+      <span class="d num">${a.since ? span(now - a.since) : ""}</span></div>`).join("")}
+    ${list.length > show.length ? `<div class="more">and ${list.length - show.length} more</div>` : ""}</div>`;
+}
+function doneRow(j, now) {
+  const map = { done: ["check", "ok", "Finished"], failed: ["cross", "bad", "Failed"], stopped: ["minus", "", "Stopped"], ended: ["minus", "", "Ended"] };
+  const [icon, cls, word] = map[j.state] || map.ended;
+  const extra = j.state === "failed" || j.state === "stopped" ? j.note : j.result;
+  return `<div class="done ${cls}" data-key="job:${esc(j.id)}">${ico(icon)}<span class="t">${esc(j.title)}</span>
+    <span class="r num">${word}${j.ended ? " " + clock(j.ended) : ""}${extra ? " · " + esc(extra) : ""}</span></div>`;
+}
+function spark(values, label) {
+  const v = (values || []).filter(x => x != null);
+  if (v.length < 2) return `<svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"></svg>`;
+  const n = v.length, pts = v.map((y, i) => [(100 * i / (n - 1)).toFixed(2), (24 - 22 * Math.max(0, Math.min(100, y)) / 100).toFixed(2)]);
+  const line = "M" + pts.map(p => p.join(" ")).join("L");
+  return `<svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none" role="img" aria-label="${esc(label)}" data-spark="${esc(v.join(","))}" data-label="${esc(label)}">
+    <path class="a" d="${line}L100 26L0 26Z"/><path class="l" d="${line}"/></svg>`;
+}
+const chip = (cls, icon, text, tip) => `<span class="chip ${cls}"${tip ? ` data-tip="${esc(tip)}"` : ""}>${ico(icon)}${esc(text)}</span>`;
+
+function tiles(s) {
+  const c = s.cpu, m = s.mem, g = s.gpu, p = s.power || {}, cores = s.host.cores;
+  const recent = (c.history || []).slice(-5).filter(x => x != null);
+  const avg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : (c.pct || 0);
+  const load = (c.load || [0])[0];
+  const hist = (c.history || []).filter(x => x != null);
+  const mins = Math.max(1, Math.round(hist.length * POLL_MS / 60000));
+  const cpuFoot = hist.length >= 10
+    ? `Average ${Math.round(hist.reduce((a, b) => a + b, 0) / hist.length)}%, peak ${Math.round(Math.max(...hist))}% over ${mins} min`
+    : `${cores} cores`;
+  const cpuChip = avg >= 85 ? chip("warn", "alert", "Maxed", "Almost every core has been busy for the last few seconds. Everything will feel slower until something finishes.") : "";
+  const coreBars = (c.cores || []).map((x, i) => `<i class="${x >= 90 ? "hot" : ""}" style="height:${Math.max(8, x).toFixed(0)}%" data-tip="Core ${i + 1}: ${Math.round(x)}%"></i>`).join("");
+  const cpu = `<div class="tile" data-key="cpu">
+      <div class="tile-h"><span class="lab">Processor</span>${cpuChip}</div>
+      <div class="val num">${c.pct == null ? "—" : Math.round(c.pct)}<small>%</small></div>
+      ${spark(c.history, "Processor use")}
+      <div class="cores">${coreBars}</div>
+      <div class="tile-f num"><span data-tip="${cores} cores. Load average ${load.toFixed(1)}: how many tasks wanted a core at once over the last minute. Above ${cores}, work queues for a turn.">${cpuFoot}</span></div>
+    </div>`;
+  const pr = m.pressure;
+  const memChip = pr === "critical" ? chip("crit", "alert", "Full", "macOS reports critical memory pressure. Apps may stall; quit something large or pause a job.")
+    : pr === "warning" ? chip("warn", "alert", "Tight", "macOS reports memory pressure. It is compressing and swapping to keep up.") : "";
+  const swap = m.swap_used > 2e8 ? ` · ${bytes(m.swap_used)} swapped to disk` : "";
+  const mem = `<div class="tile" data-key="mem">
+      <div class="tile-h"><span class="lab">Memory</span>${memChip}</div>
+      <div class="val num">${gib(m.used).toFixed(1)}<small>of ${Math.round(gib(m.total))} GB</small></div>
+      <div class="meter ${pr === "critical" ? "crit" : pr === "warning" ? "warn" : ""}" role="img" aria-label="Memory ${Math.round(m.pct || 0)}% used"><i style="width:${(m.pct || 0).toFixed(1)}%"></i></div>
+      <div class="tile-f num">Pressure ${pr === "unknown" ? "not reported" : pr}${swap}</div>
+    </div>`;
+  const gpu = g && g.available ? `<div class="tile" data-key="gpu">
+      <div class="tile-h"><span class="lab">Graphics</span></div>
+      <div class="val num">${Math.round(g.pct)}<small>%</small></div>
+      ${spark(g.history, "Graphics use")}
+      <div class="tile-f num">${g.mem != null ? bytes(g.mem) + " of graphics memory" : esc(s.host.chip)}</div>
+    </div>` : `<div class="tile" data-key="gpu">
+      <div class="tile-h"><span class="lab">Graphics</span></div>
+      <div class="val soft">—</div>
+      <div class="tile-f">Not available: ${esc((g && g.why) || "no reading")}.</div>
+    </div>`;
+  const heat = { moderate: ["warn", "Warm", "The Mac is warm. macOS may start slowing work a little."],
+    heavy: ["warn", "Hot", "The Mac is hot. macOS is slowing work down to cool off."],
+    trapping: ["crit", "Very hot", "The Mac is very hot and is being throttled hard."],
+    sleeping: ["crit", "Very hot", "The Mac is very hot and is being throttled hard."] }[p.thermal];
+  const onAc = p.ac !== false;
+  const power = `<div class="tile" data-key="power">
+      <div class="tile-h"><span class="lab">Power</span>${heat ? chip(heat[0], "alert", heat[1], heat[2]) : ""}</div>
+      <div class="val num">${p.ac == null ? "—" : onAc ? (p.watts ? `${p.watts}<small>W charger</small>` : "Charger") : `${p.pct ?? "—"}<small>% battery</small>`}</div>
+      <div class="tile-f num">${p.ac == null ? "No reading yet" : onAc ? `Plugged in${p.pct != null ? ` · battery ${p.pct}%` : ""}` : "On battery: long jobs pause"}${p.low_power ? " · Low Power Mode on" : ""}${heat ? "" : p.thermal === "nominal" ? " · running cool" : ""}</div>
+    </div>`;
+  return `<div class="tiles">${cpu}${mem}${gpu}${power}</div>`;
+}
+function heaviest(s) {
+  const rows = s.heavy || [];
+  if (!rows.length) return "";
+  const cores = s.host.cores, loaded = (s.cpu.pct || 0) >= 50 || s.mem.pressure === "warning" || s.mem.pressure === "critical";
+  const label = g => `${esc(g.name)}${g.count > 1 ? ` <small>×${g.count}</small>` : ""}`;
+  const who = g => g.owner || (g.project ? `${g.project}${g.who ? ` (${g.who})` : ""}` : g.who || "");
+  if (!loaded) {
+    const g = rows[0];
+    return `<div class="hline num" data-key="hline">Heaviest right now: ${esc(g.name)}${g.count > 1 ? " ×" + g.count : ""}, ${(g.cpu / 100).toFixed(1)} of ${cores} cores${who(g) ? " · " + esc(who(g)) : ""}</div>`;
+  }
+  return `<h3>Heaviest right now</h3><div class="heavy">${rows.map(g => `<div class="hrow" data-key="heavy:${esc(g.name)}:${esc(who(g))}">
+      <div class="t">${label(g)}</div><div class="c num">${(g.cpu / 100).toFixed(1)} cores</div>
+      <div class="o">${esc(who(g) || "Not started by an agent")}</div><div class="m num">${bytes(g.mem)} memory</div>
+      <div class="meter" role="img" aria-label="${(g.cpu / 100).toFixed(1)} of ${cores} cores"><i style="width:${Math.min(100, g.cpu / cores).toFixed(1)}%"></i></div>
+    </div>`).join("")}</div>`;
+}
+function storage(s, now) {
+  const kinds = { startup: "Startup disk", external: "External", card: "Card", network: "Network" };
+  return `<div class="vols">${(s.volumes || []).map(v => {
+    if (!v.mounted) {
+      const seen = v.last_seen ? `last seen ${day(v.last_seen, now)}${v.free != null ? `, ${bytes(v.free)} free then` : ""}` : "not seen since the panel was set up";
+      return `<div class="vol off" data-key="vol:${esc(v.name)}"><div class="vol-h">${ico("drive")}<span class="name">${esc(v.name)}</span>
+        <span class="free">Not connected</span></div><div class="meter off" role="img" aria-label="Not connected"></div>
+        <div class="job-sub num" style="margin-top:6px">${esc(seen[0].toUpperCase() + seen.slice(1))}</div></div>`;
+    }
+    const used = 100 * (1 - v.free / v.total);
+    const low = v.level === "critical" ? chip("crit", "alert", "Almost full") : v.level === "warning" ? chip("warn", "alert", "Low") : "";
+    return `<div class="vol" data-key="vol:${esc(v.name)}"><div class="vol-h">${ico(v.kind === "startup" ? "disk" : "drive")}<span class="name">${esc(v.name)}</span>
+      <span class="kind">${kinds[v.kind] || ""}</span>${low}
+      <span class="free num"><b>${bytes(v.free)}</b> free of ${bytes(v.total)}</span></div>
+      <div class="meter ${v.level === "critical" ? "crit" : v.level === "warning" ? "warn" : ""}" role="img" aria-label="${Math.round(used)}% used"><i style="width:${used.toFixed(1)}%"></i></div></div>`;
+  }).join("")}</div>`;
+}
+
+function view(s) {
+  const now = s.t, jobs = s.jobs || [], ag = s.agents || { working: [], waiting: [] };
+  const waiting = jobs.filter(j => j.group === "waiting"), working = jobs.filter(j => j.group === "working"), ended = jobs.filter(j => j.group === "ended");
+  const h = s.headline || { level: "calm", text: "" };
+  const headIcon = { calm: "check", busy: "pulse", attention: "bell", critical: "alert" }[h.level] || "check";
+  const nWait = waiting.length + ag.waiting.length, nWork = working.length + ag.working.length;
+  const waitHtml = nWait
+    ? `<div class="stack">${ag.waiting.map(a => askCard(a, now)).join("")}${waiting.map(j => waitCard(j, now)).join("")}</div>`
+    : `<div class="empty">Nothing is waiting, on you or on anything else.</div>`;
+  const workHtml = nWork
+    ? `${working.length ? `<div class="stack">${working.map(j => workCard(j, now)).join("")}</div>` : ""}
+       ${ag.working.length ? `${working.length ? "<h3>Agents working</h3>" : ""}${agentRows(ag.working, now)}` : ""}`
+    : `<div class="empty">Nothing is running. No transfers, renders or agents at work.</div>`;
+  const agentNote = ag.available === false ? `<div class="hline">T3's thread list could not be read, so agents are not shown.</div>` : "";
+  return `<header class="head ${esc(h.level)}">${ico(headIcon)}<div><h1>${esc(h.text)}</h1>${h.sub ? `<p>${esc(h.sub)}</p>` : ""}</div></header>
+  <div class="cols">
+    <div>
+      <section aria-label="Waiting"><h2>Waiting <span class="n num">${nWait || ""}</span></h2>${waitHtml}</section>
+      <section aria-label="Working"><h2>Working <span class="n num">${nWork || ""}</span></h2>${workHtml}${agentNote}</section>
+      ${ended.length ? `<section aria-label="Just ended"><h2>Just ended</h2><div>${ended.map(j => doneRow(j, now)).join("")}</div></section>` : ""}
+    </div>
+    <div>
+      <section aria-label="This Mac"><h2>This Mac <span class="n">${esc(s.host.chip)}</span></h2>${tiles(s)}${heaviest(s)}</section>
+      <section aria-label="Storage"><h2>Storage</h2>${storage(s, now)}</section>
+    </div>
+  </div>`;
+}
+
+// ----- keep the same elements between updates so bars glide and animations never restart
+function morph(from, to) {
+  if (from.nodeType !== 1) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return; }
+  for (const a of [...from.attributes]) if (!to.hasAttribute(a.name)) from.removeAttribute(a.name);
+  for (const a of [...to.attributes]) if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
+  const keyOf = n => (n.nodeType === 1 && n.getAttribute("data-key")) || null;
+  const keyed = new Map();
+  for (const n of from.childNodes) { const k = keyOf(n); if (k) keyed.set(k, n); }
+  let ref = from.firstChild;
+  for (const n of [...to.childNodes]) {
+    const k = keyOf(n);
+    let hit = null;
+    if (k) hit = keyed.get(k) || null;
+    else if (ref && !keyOf(ref) && ref.nodeType === n.nodeType && ref.nodeName === n.nodeName) hit = ref;
+    if (hit) {
+      if (hit === ref) ref = ref.nextSibling; else from.insertBefore(hit, ref);
+      if (k) keyed.delete(k);
+      morph(hit, n);
+    } else from.insertBefore(n, ref);
+  }
+  while (ref) { const next = ref.nextSibling; from.removeChild(ref); ref = next; }
+}
+function paint(html) {
+  const t = document.createElement("main");
+  t.innerHTML = html;
+  for (const a of [...app.attributes]) t.setAttribute(a.name, a.value);
+  morph(app, t);
+}
+
+// ----- polling: only while the panel is visible, backing off when the server is away
+let timer = null, fails = 0, lastOk = 0, lastSnap = null;
+async function tick() {
+  timer = null;
+  try {
+    const r = await fetch("/status.json" + (DEMO ? `?demo=${encodeURIComponent(DEMO)}` : ""), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const s = await r.json();
+    lastSnap = s; lastOk = Date.now(); fails = 0;
+    paint(view(s));
+    app.classList.remove("stale");
+    live.className = "live";
+    live.lastElementChild.textContent = `Live · ${clock(s.t)}`;
+    const cost = s.cost ? ` The panel itself is using ${s.cost.cpu_pct < 0.1 ? "under 0.1" : s.cost.cpu_pct.toFixed(1)}% of one core.` : "";
+    foot.textContent = `Refreshes every ${POLL_MS / 1000} s, only while this panel is open.${cost}`;
+  } catch (e) {
+    fails += 1;
+    live.className = "live off";
+    live.lastElementChild.textContent = lastOk ? `Not updating since ${clock(lastOk / 1000)}` : "Not connected";
+    if (fails >= 2) {
+      app.classList.add("stale");
+      if (!lastSnap) app.innerHTML = `<div class="lost">${ico("alert")}<div><b>The status server is not answering.</b><br>
+        Press the Status button in T3 again, or ask any agent to run <code>agent_wall.py serve</code>.</div></div>`;
+    }
+  }
+  app.setAttribute("aria-busy", "false");
+  schedule();
+}
+function schedule() {
+  if (timer || document.hidden) return;
+  timer = setTimeout(tick, fails ? Math.min(15000, POLL_MS * 2 ** Math.min(fails, 3)) : POLL_MS);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { clearTimeout(timer); timer = null; } else if (!timer) tick();
+});
+tick();
+
+// ----- hover: one small tooltip for explanations, core bars and sparkline readings
+const tip = document.getElementById("tip");
+function showTip(text, x, y) {
+  tip.textContent = text;
+  tip.classList.add("on");
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + "px";
+  tip.style.top = (y - h - 10 < 4 ? y + 16 : y - h - 10) + "px";
+}
+document.addEventListener("mousemove", e => {
+  const sp = e.target.closest && e.target.closest("[data-spark]");
+  if (sp) {
+    const v = sp.dataset.spark.split(",").map(Number), box = sp.getBoundingClientRect();
+    const i = Math.max(0, Math.min(v.length - 1, Math.round((e.clientX - box.left) / box.width * (v.length - 1))));
+    const back = (v.length - 1 - i) * POLL_MS / 1000;
+    return showTip(`${sp.dataset.label}: ${Math.round(v[i])}% ${back < 2 ? "now" : `about ${back < 90 ? Math.round(back) + " s" : Math.round(back / 60) + " min"} ago`}`, e.clientX, box.top);
+  }
+  const t = e.target.closest && e.target.closest("[data-tip]");
+  if (t) { const box = t.getBoundingClientRect(); return showTip(t.dataset.tip, box.left + box.width / 2, box.top); }
+  tip.classList.remove("on");
+});
+document.addEventListener("mouseleave", () => tip.classList.remove("on"));
+</script>
+</body>
+</html>
